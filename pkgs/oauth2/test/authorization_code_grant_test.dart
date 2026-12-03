@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:test/test.dart';
@@ -270,7 +271,7 @@ void main() {
     });
 
     test('.handleAuthorizationResponse sends an authorization code request',
-        () {
+        () async {
       grant.getAuthorizationUrl(redirectUrl);
       client.expectRequest((request) {
         expect(request.method, equals('POST'));
@@ -291,15 +292,18 @@ void main() {
             jsonEncode({
               'access_token': 'access token',
               'token_type': 'bearer',
+              'expires_in': 60,
             }),
             200,
             headers: {'content-type': 'application/json'}));
       });
 
-      expect(
-          grant.handleAuthorizationResponse({'code': 'auth code'}).then(
-              (client) => client.credentials.accessToken),
-          completion(equals('access token')));
+      var now = DateTime.utc(2000);
+      var authorizedClient = await withClock(Clock.fixed(now),
+          () => grant.handleAuthorizationResponse({'code': 'auth code'}));
+      expect(authorizedClient.credentials.accessToken, 'access token');
+      expect(authorizedClient.credentials.expiration,
+          now.add(const Duration(seconds: 50)));
     });
 
     test('.handleAuthorizationCode sends an authorization code request',

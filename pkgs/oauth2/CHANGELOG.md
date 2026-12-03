@@ -1,5 +1,7 @@
 ## 2.0.6-wip
 
+* Use `package:clock` for credential expiry and token grants, so tests can
+  control time with `withClock`.
 * Fix `Credentials.fromJson` throwing a `TypeError` when `scopes` is missing or
   `null`.
 

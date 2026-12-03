@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:test/test.dart';
@@ -41,12 +42,19 @@ void main() {
             headers: {'content-type': 'application/json'});
       });
 
-      var client = await oauth2.resourceOwnerPasswordGrant(
-          authEndpoint, 'username', 'userpass',
-          identifier: 'client', secret: 'secret', httpClient: expectClient);
+      var now = DateTime.utc(2000);
+      var client = await withClock(
+          Clock.fixed(now),
+          () => oauth2.resourceOwnerPasswordGrant(
+              authEndpoint, 'username', 'userpass',
+              identifier: 'client',
+              secret: 'secret',
+              httpClient: expectClient));
 
       expect(client.credentials, isNotNull);
       expect(client.credentials.accessToken, equals('2YotnFZFEjr1zCsicMWpAA'));
+      expect(client.credentials.expiration,
+          now.add(const Duration(minutes: 59, seconds: 50)));
     });
 
     test('passes the onCredentialsRefreshed callback to the client', () async {

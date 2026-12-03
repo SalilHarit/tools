@@ -5,7 +5,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:oauth2/oauth2.dart' as oauth2;
 import 'package:test/test.dart';
 
@@ -19,6 +21,44 @@ void main() {
   late ExpectClient httpClient;
 
   setUp(() => httpClient = ExpectClient());
+
+  test('uses the current clock to expire and refresh tokens', () async {
+    var now = DateTime.utc(2000);
+    var transport = MockClient((request) async {
+      if (request.url == requestUri) {
+        return http.Response(request.headers['authorization']!, 200);
+      }
+      expect(request.url, tokenEndpoint);
+      var isRefresh = request.bodyFields['grant_type'] == 'refresh_token';
+      return http.Response(
+          jsonEncode({
+            'access_token': isRefresh ? 'refreshed' : 'initial',
+            'refresh_token': 'refresh token',
+            'token_type': 'bearer',
+            'expires_in': 60,
+          }),
+          200,
+          headers: {'content-type': 'application/json'});
+    });
+
+    await withClock(Clock(() => now), () async {
+      var client = await oauth2.clientCredentialsGrant(
+          tokenEndpoint, 'identifier', 'secret',
+          httpClient: transport);
+      addTearDown(client.close);
+
+      var expiration = now.add(const Duration(seconds: 50));
+      expect(client.credentials.expiration, expiration);
+
+      now = expiration;
+      expect(await client.read(requestUri), 'Bearer initial');
+
+      now = now.add(const Duration(seconds: 1));
+      expect(await client.read(requestUri), 'Bearer refreshed');
+      expect(
+          client.credentials.expiration, now.add(const Duration(seconds: 50)));
+    });
+  });
 
   group('with expired credentials', () {
     test("that can't be refreshed throws an ExpirationException on send", () {
